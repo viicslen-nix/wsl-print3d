@@ -55,4 +55,4 @@ jobs:
           if [ "$GITHUB_REF_TYPE" != "tag" ]; then tag=latest; fi
           gh release view "$tag" >/dev/null 2>&1 \
             || gh release create "$tag" --title "$tag" --notes "Built from ${GITHUB_SHA}."
-          gh release upload "$tag" wsl-print3d.wsl wsl-print3d.wsl.sha256 --clobber
+          gh release upload "$tag" wsl-print3d.wsl wsl-print3d.wsl.sha256 install.cmd install.ps1 --clobber
