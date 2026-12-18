@@ -20,8 +20,16 @@ Runs the flake's own `checks` outputs, so CI and a local `nix flake check` agree
 ## Shared setup
 
 [`.github/actions/setup-nix-build`](../actions/setup-nix-build) is the
-composite action behind the build jobs: it installs Nix with flakes, configures
-the nix-community Cachix cache, and restores `~/.cache/nix` (the fetched flake
-inputs) keyed on `flake.lock`. `build.yml` saves that cache on `main`. Pass
+composite action behind the build jobs: it installs Nix with flakes and
+`accept-flake-config`, which lets the flake's `nixConfig` add the extra binary
+caches (`nix-community`, `viicslen-nix`, `numtide`, `pi`, `lantian`,
+`nixos-cuda`), and restores `~/.cache/nix` (the fetched flake inputs) keyed on
+`flake.lock`. `build.yml` saves that cache on `main`. Pass
 `free-disk-space: 'true'` to delete the runner's preinstalled toolchains first;
 only `build.yml` does.
+
+`build.yml` also restores and saves the Nix store through
+`nix-community/cache-nix-action`, keyed on the flake files. That keeps the
+rootfs closure (and anything locally built for it) across runs, so repeated
+builds skip compiling and re-fetching them; old store caches are purged after a
+successful save to stay under GitHub's cache limit.
