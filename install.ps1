@@ -7,12 +7,16 @@
     Downloads the latest wsl-print3d.wsl release, verifies its SHA-256, imports it
     as a WSL 2 distribution (default name: NixOS-Print3D), enables WSL mirrored
     networking (needed for the Windows-side OrcaSlicer and ComfyUI MCP servers),
-    and optionally starts the distribution.
+    optionally installs ComfyUI and its Hunyuan3D/SD models on Windows, and
+    optionally starts the distribution.
 #>
 [CmdletBinding()]
 param(
     [string]$DistroName = "NixOS-Print3D",
     [string]$InstallDir = "",
+    [string]$ComfyUIPath = "",
+    [switch]$ComfyUI,
+    [switch]$NoComfyUI,
     [switch]$NoLaunch
 )
 
@@ -25,6 +29,7 @@ $ShaUrl = "$RootfsUrl.sha256"
 if (-not $InstallDir) {
     $InstallDir = Join-Path (Join-Path $env:USERPROFILE "WSL") $DistroName
 }
+$workDir = Join-Path ([System.IO.Path]::GetTempPath()) "wsl-print3d-install"
 
 function Write-Step($Message) {
     Write-Host ""
@@ -35,6 +40,94 @@ function Fail($Message) {
     Write-Host ""
     Write-Host "ERROR: $Message" -ForegroundColor Red
     exit 1
+}
+
+function Download-File($Url, $Destination) {
+    if (Test-Path $Destination) {
+        Write-Host "  already present: $(Split-Path $Destination -Leaf)"
+        return
+    }
+    $parent = Split-Path $Destination -Parent
+    if ($parent) {
+        New-Item -ItemType Directory -Force -Path $parent | Out-Null
+    }
+    $part = "$Destination.part"
+    if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
+        $hadPart = Test-Path $part
+        & curl.exe -L --fail --retry 3 -C - --progress-bar -o $part $Url
+        if ($LASTEXITCODE -ne 0 -and $hadPart) {
+            Remove-Item $part -Force -ErrorAction SilentlyContinue
+            & curl.exe -L --fail --retry 3 --progress-bar -o $part $Url
+        }
+        if ($LASTEXITCODE -ne 0) {
+            throw "Downloading $Url failed."
+        }
+    } else {
+        Invoke-WebRequest -Uri $Url -OutFile $part -UseBasicParsing
+    }
+    if (-not (Test-Path $part) -or (Get-Item $part).Length -eq 0) {
+        throw "Downloading $Url failed."
+    }
+    Move-Item -Path $part -Destination $Destination -Force
+}
+
+function Get-ComfyUIPath([string]$Path) {
+    $candidates = @()
+    if ($Path) {
+        $candidates += $Path
+    }
+    $candidates += @(
+        (Join-Path $env:USERPROFILE "ComfyUI_windows_portable\ComfyUI"),
+        (Join-Path $env:USERPROFILE "ComfyUI"),
+        "C:\ComfyUI_windows_portable\ComfyUI",
+        "C:\ComfyUI"
+    )
+    foreach ($candidate in $candidates) {
+        if (Test-Path (Join-Path $candidate "main.py")) {
+            return (Resolve-Path $candidate).Path.TrimEnd('\')
+        }
+        if (Test-Path (Join-Path $candidate "ComfyUI\main.py")) {
+            return (Resolve-Path (Join-Path $candidate "ComfyUI")).Path.TrimEnd('\')
+        }
+    }
+    return $null
+}
+
+function Install-ComfyPortable {
+    $root = Join-Path $env:USERPROFILE "ComfyUI_windows_portable"
+    $drive = (Get-Item $env:USERPROFILE).PSDrive
+    if ($drive -and $drive.Free -lt 30GB) {
+        throw ("Not enough free space on {0} for ComfyUI and its models: need at least 30 GB, found {1:N1} GB." -f $drive.Name, ($drive.Free / 1GB))
+    }
+    Write-Step "Installing ComfyUI (portable NVIDIA build) to $root"
+    $archive = Join-Path $workDir "ComfyUI_windows_portable_nvidia.7z"
+    Download-File "https://github.com/Comfy-Org/ComfyUI/releases/latest/download/ComfyUI_windows_portable_nvidia.7z" $archive
+    $tar = Get-Command tar.exe -ErrorAction SilentlyContinue
+    $sevenZip = Get-Command 7z.exe -ErrorAction SilentlyContinue
+    if ($tar) {
+        & $tar.Source -xf $archive -C $env:USERPROFILE
+    } elseif ($sevenZip) {
+        & $sevenZip.Source x $archive "-o$env:USERPROFILE" -y
+    } else {
+        throw "Neither tar.exe nor 7z.exe was found to extract $archive."
+    }
+    if ($LASTEXITCODE -ne 0) {
+        throw "Extracting $archive failed."
+    }
+    $comfyDir = Join-Path $root "ComfyUI"
+    if (-not (Test-Path (Join-Path $comfyDir "main.py"))) {
+        throw "ComfyUI extraction did not create $comfyDir\main.py."
+    }
+    Remove-Item $archive -Force -ErrorAction SilentlyContinue
+    return $comfyDir
+}
+
+function Install-ComfyModels([string]$ComfyDir) {
+    Write-Step "Downloading models into $ComfyDir\models\checkpoints"
+    $models = Join-Path $ComfyDir "models\checkpoints"
+    New-Item -ItemType Directory -Force -Path $models | Out-Null
+    Download-File "https://huggingface.co/Comfy-Org/Hunyuan-3D-2.1/resolve/main/hunyuan_3d_v2.1.safetensors" (Join-Path $models "hunyuan_3d_v2.1.safetensors")
+    Download-File "https://huggingface.co/Comfy-Org/stable-diffusion-v1-5-archive/resolve/main/v1-5-pruned-emaonly-fp16.safetensors" (Join-Path $models "v1-5-pruned-emaonly-fp16.safetensors")
 }
 
 # Old Windows PowerShell defaults to TLS 1.0, which GitHub rejects.
@@ -72,6 +165,42 @@ if ($checkPath) {
     }
 }
 
+# Optional Windows-side ComfyUI + models for organic 3D shapes.
+if (-not $NoComfyUI) {
+    $comfyDir = Get-ComfyUIPath $ComfyUIPath
+    if ($ComfyUIPath -and -not $comfyDir) {
+        Fail "No ComfyUI main.py found under $ComfyUIPath."
+    }
+    try {
+        if ($comfyDir) {
+            Write-Step "ComfyUI found at $comfyDir"
+            $wantComfy = [bool]$ComfyUI
+            if (-not $wantComfy) {
+                $answer = Read-Host "Download the Hunyuan3D 2.1 and SD 1.5 models into it? (about 10 GB) [y/N]"
+                $wantComfy = $answer -match '^(y|yes)$'
+            }
+            if ($wantComfy) {
+                Install-ComfyModels $comfyDir
+            }
+        } elseif ($ComfyUI -or (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
+            $wantComfy = [bool]$ComfyUI
+            if (-not $wantComfy) {
+                $answer = Read-Host "Install ComfyUI and its models for organic 3D shapes? (NVIDIA GPU, about 12 GB download) [Y/n]"
+                $wantComfy = $answer -notmatch '^(n|no)$'
+            }
+            if ($wantComfy) {
+                $comfyDir = Install-ComfyPortable
+                Install-ComfyModels $comfyDir
+            }
+        } else {
+            Write-Host ""
+            Write-Host "NVIDIA GPU not found; skipping optional ComfyUI setup. Re-run with -ComfyUI to install it anyway." -ForegroundColor Yellow
+        }
+    } catch {
+        Fail $_.Exception.Message
+    }
+}
+
 # Refuse to clobber an existing distro without consent.
 $existing = @()
 $previousErrorAction = $ErrorActionPreference
@@ -98,7 +227,6 @@ if ($existing -contains $DistroName) {
     $ErrorActionPreference = $previousErrorAction
 }
 
-$workDir = Join-Path ([System.IO.Path]::GetTempPath()) "wsl-print3d-install"
 New-Item -ItemType Directory -Force -Path $workDir | Out-Null
 $rootfs = Join-Path $workDir "wsl-print3d.wsl"
 $shaFile = Join-Path $workDir "wsl-print3d.wsl.sha256"

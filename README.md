@@ -8,12 +8,12 @@ CI builds `wsl-print3d.wsl` on every push to `main` and attaches it to the [late
 
 - **Windows 11 (22H2 or newer)** with **WSL 2** enabled — or Windows 10 (2004 or newer), where the image still works but WSL's mirrored networking (needed to reach the Windows-side OrcaSlicer/ComfyUI on `127.0.0.1`) is unavailable. Check with `wsl --version` in PowerShell; if WSL is missing, run `wsl --install --no-distribution` in an Administrator PowerShell, reboot, then run the installer.
 - **Hardware virtualization** enabled in the BIOS/UEFI (usually on by default).
-- **About 15 GB free disk space** for the download and the imported distro. Models are extra (several GB each, see below).
+- **About 15 GB free disk space** for the download and the imported distro. Letting the installer set up ComfyUI and its models adds about 15 GB (see below).
 - **Internet access** to download the rootfs from GitHub Releases. The first `nixos-rebuild` inside the distro also downloads packages from the Nix binary caches.
 - **Your own AI provider accounts/API keys.** The image installs the harnesses and MCP servers; it contains no credentials. Sign in (or set your API keys) inside the distro on first use.
 - Optional, only if you want the Windows-side integrations:
   - **OrcaSlicer 2.5** with its MCP plugin / Remote API enabled, for slicer control.
-  - **ComfyUI** with an NVIDIA GPU and its model files, for organic 3D shapes (Hunyuan3D). ComfyUI is not installed by this image.
+  - **ComfyUI** with an NVIDIA GPU, for organic 3D shapes (Hunyuan3D). The installer can install ComfyUI and download its models for you; the NixOS image itself does not run ComfyUI.
 
 No Nix, Linux or WSL experience is needed to install it.
 
@@ -33,10 +33,11 @@ The installer:
 1. checks that WSL is available and there is enough free disk space;
 2. downloads the latest `wsl-print3d.wsl` and its SHA-256, and verifies the checksum;
 3. imports it as a WSL 2 distro named `NixOS-Print3D` (it asks before replacing an existing one);
-4. sets `networkingMode=mirrored` in `%USERPROFILE%\.wslconfig` (a backup is kept as `.wslconfig.bak`) so the distro can reach the Windows-side OrcaSlicer and ComfyUI on `127.0.0.1`;
-5. offers to start it: `wsl -d NixOS-Print3D`.
+4. if an NVIDIA GPU is detected, offers to install the portable ComfyUI, download the Hunyuan3D 2.1 and SD 1.5 models into it, and skip that prompt with `-NoComfyUI` (use `-ComfyUI` to install without asking, or `-ComfyUIPath` to fill an existing ComfyUI folder);
+5. sets `networkingMode=mirrored` in `%USERPROFILE%\.wslconfig` (a backup is kept as `.wslconfig.bak`) so the distro can reach the Windows-side OrcaSlicer and ComfyUI on `127.0.0.1`;
+6. offers to start it: `wsl -d NixOS-Print3D`.
 
-Running it again is safe: it re-downloads the latest rootfs and asks before replacing the distro. Pass `-DistroName`, `-InstallDir` or `-NoLaunch` when running `install.ps1` directly.
+Running it again is safe: it re-downloads the latest rootfs and asks before replacing the distro. Pass `-DistroName`, `-InstallDir`, `-ComfyUIPath`, `-ComfyUI`, `-NoComfyUI` or `-NoLaunch` when running `install.ps1` directly.
 
 ### Manual install
 
@@ -70,7 +71,7 @@ networkingMode=mirrored
 Apply it with `wsl --shutdown`. The installer does this for you.
 
 - **OrcaSlicer** stays on Windows. Install OrcaSlicer 2.5 with the OrcaSlicer MCP build or the MCP plugin, and turn the connection on (Preferences → Remote API, or the plugin's Activate).
-- **ComfyUI** is optional and stays on Windows. It listens on `127.0.0.1:8188` by default; if yours is elsewhere, change `modules.programs.ai.integrations.print3d.organic.comfyUrl` in [home.nix](./home.nix).
+- **ComfyUI** is optional and stays on Windows. The installer can download the portable NVIDIA build to `%USERPROFILE%\ComfyUI_windows_portable` and fetch the models into `ComfyUI\models\checkpoints`; start it with `run_nvidia_gpu.bat` there. It listens on `127.0.0.1:8188` by default; if yours is elsewhere, change `modules.programs.ai.integrations.print3d.organic.comfyUrl` in [home.nix](./home.nix).
 
 If the `orcaslicer` MCP backend cannot discover the Windows OrcaSlicer (it looks in the local config directory unless told otherwise), pass its own connection details through the gateway backend env in [home.nix](./home.nix):
 
@@ -87,10 +88,10 @@ Nothing in this image or in CI downloads models: the rootfs ships the harnesses 
 
 Organic mesh generation (the `comfyui` MCP tools, Hunyuan3D) needs two kinds of model in your Windows ComfyUI:
 
-1. **A Hunyuan3D shape checkpoint** in `ComfyUI/models/checkpoints/`. For Hunyuan3D 2.1 that is the single file [`hunyuan_3d_v2.1.safetensors`](https://huggingface.co/Comfy-Org/hunyuan3D_2.1_repackaged/blob/main/hunyuan_3d_v2.1.safetensors) (about 7.4 GB). Hunyuan3D 2.0 works too (for example `hunyuan3d-dit-v2-mv.safetensors`); use the model files the workflow asks for.
-2. **A text-to-image checkpoint** (Stable Diffusion 1.5 or SDXL) in `ComfyUI/models/checkpoints/`, used when the agent generates a reference image before making it 3D.
+1. **A Hunyuan3D shape checkpoint** in `ComfyUI/models/checkpoints/`: [`hunyuan_3d_v2.1.safetensors`](https://huggingface.co/Comfy-Org/Hunyuan-3D-2.1/blob/main/hunyuan_3d_v2.1.safetensors) (about 7.4 GB).
+2. **A text-to-image checkpoint** (Stable Diffusion 1.5) in `ComfyUI/models/checkpoints/`, used when the agent generates a reference image before making it 3D: [`v1-5-pruned-emaonly-fp16.safetensors`](https://huggingface.co/Comfy-Org/stable-diffusion-v1-5-archive/blob/main/v1-5-pruned-emaonly-fp16.safetensors) (about 2.1 GB).
 
-The easiest way to get them is inside ComfyUI on Windows: open **Workflow Templates → HY 3D 2.1** (or **HY 3D 2.0**), and accept the model download prompt, or install them with ComfyUI Manager. You can also download them from Hugging Face by hand into `ComfyUI/models/checkpoints/`. The MCP server does not download models onto the Windows machine for you.
+The installer downloads both into the Windows ComfyUI automatically when you accept its ComfyUI prompt (or pass `-ComfyUI`). If you install ComfyUI yourself, you can instead use **Workflow Templates → HY 3D 2.1** and accept its model download prompt, use ComfyUI Manager, or run the installer with `-ComfyUIPath <your ComfyUI folder>` to fetch the models there. Nothing is downloaded inside the NixOS image.
 
 VRAM: Hunyuan3D 2.0 shape generation and 2mini need about 5–6 GB; Hunyuan3D 2.1 needs about 10 GB. Tencent's Hunyuan3D licence does not cover the EU, UK or South Korea.
 
