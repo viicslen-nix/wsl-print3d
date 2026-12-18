@@ -1,0 +1,53 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Cancel superseded runs on the same ref.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Fast gate: treefmt (deadnix/statix/alejandra/shfmt) and the pre-commit
+  # hooks. These are the flake's own checks, so CI and local
+  # `nix flake check` agree.
+  format-and-lint:
+    runs-on: ubuntu-latest
+    name: Format & lint
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Nix Build Environment
+        uses: ./.github/actions/setup-nix-build
+
+      - name: treefmt + pre-commit + statix
+        run: |
+          nix build --print-build-logs \
+            .#checks.x86_64-linux.treefmt \
+            .#checks.x86_64-linux.pre-commit \
+            .#checks.x86_64-linux.statix
+
+  # Prove the WSL toplevel evaluates to a derivation without building it, so
+  # this stays cheap and gives quick PR feedback.
+  eval-wsl:
+    runs-on: ubuntu-latest
+    name: Eval wsl-print3d
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Nix Build Environment
+        uses: ./.github/actions/setup-nix-build
+
+      - name: Evaluate host toplevel
+        run: |
+          nix eval --raw \
+            .#checks.x86_64-linux.host-wsl-print3d.drvPath

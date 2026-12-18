@@ -4,6 +4,21 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
+    flake-parts = {
+      url = "github:hercules-ci/flake-parts";
+      inputs.nixpkgs-lib.follows = "nixpkgs";
+    };
+
+    treefmt-nix = {
+      url = "github:numtide/treefmt-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    git-hooks = {
+      url = "github:cachix/git-hooks.nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     nixos-wsl = {
       url = "github:nix-community/NixOS-WSL";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -22,23 +37,26 @@
     };
   };
 
-  outputs = {
-    nixpkgs,
-    nixos-wsl,
-    omniflake,
-    ai,
-    ...
-  }: let
-    home-manager = omniflake.flakes.home-manager;
-  in {
-    nixosConfigurations.wsl-print3d = nixpkgs.lib.nixosSystem {
-      system = "x86_64-linux";
-      specialArgs = {inherit ai;};
-      modules = [
-        nixos-wsl.nixosModules.default
-        home-manager.nixosModules.home-manager
-        ./wsl.nix
+  outputs = inputs @ {flake-parts, ...}: let
+    home-manager = inputs.omniflake.flakes.home-manager;
+  in
+    flake-parts.lib.mkFlake {inherit inputs;} {
+      systems = ["x86_64-linux"];
+
+      imports = [
+        inputs.treefmt-nix.flakeModule
+        inputs.git-hooks.flakeModule
+        ./dev.nix
       ];
+
+      flake.nixosConfigurations.wsl-print3d = inputs.nixpkgs.lib.nixosSystem {
+        system = "x86_64-linux";
+        specialArgs = {inherit (inputs) ai;};
+        modules = [
+          inputs.nixos-wsl.nixosModules.default
+          home-manager.nixosModules.home-manager
+          ./wsl.nix
+        ];
+      };
     };
-  };
 }

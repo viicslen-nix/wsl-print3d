@@ -16,14 +16,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6 # v2.0.0
+      - name: Setup Nix Build Environment
+        id: setup
+        uses: ./.github/actions/setup-nix-build
         with:
-          tool-cache: false
-
-      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
+          free-disk-space: 'true'
 
       - name: Build the tarball builder
         run: nix build .#nixosConfigurations.wsl-print3d.config.system.build.tarballBuilder -o result
@@ -32,6 +29,15 @@ jobs:
         run: |
           sudo ./result/bin/nixos-wsl-tarball-builder wsl-print3d.wsl
           sha256sum wsl-print3d.wsl > wsl-print3d.wsl.sha256
+
+      - name: Save flake inputs
+        if: always() && steps.setup.outputs.input-cache-hit != 'true' && steps.setup.outputs.input-cache-key != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/nix
+            !~/.cache/nix/eval-cache-*
+          key: ${{ steps.setup.outputs.input-cache-key }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

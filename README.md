@@ -60,7 +60,9 @@ modules.programs.ai.integrations.gateway.settings.backends.orcaslicer.env = {
 
 | File | What |
 | --- | --- |
-| `flake.nix` | Inputs (`nixpkgs`, `NixOS-WSL`, `omniflake`, `ai`) and the `wsl-print3d` configuration |
+| `flake.nix` | Inputs (`nixpkgs`, `flake-parts`, `treefmt-nix`, `git-hooks`, `NixOS-WSL`, `omniflake`, `ai`) and the `wsl-print3d` configuration |
 | `wsl.nix` | WSL host: default user `nixos`, home-manager wiring, config embedded at `/etc/nixos` |
 | `home.nix` | The AI profile: print3d integration with every harness enabled |
-| `.github/workflows/build.yml` | Builds the rootfs, uploads an artifact, and publishes it to a release |
+| `dev.nix`, `treefmt.nix` | Formatting, pre-commit hooks, flake checks and the dev shell |
+| `Justfile` | `just lint` and `just fmt` |
+| `.github/workflows/` | CI: checks, secret scan, and the rootfs build/publish |
