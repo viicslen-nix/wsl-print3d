@@ -1,0 +1,52 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  rootfs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6 # v2.0.0
+        with:
+          tool-cache: false
+
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Build the tarball builder
+        run: nix build .#nixosConfigurations.wsl-print3d.config.system.build.tarballBuilder -o result
+
+      - name: Build the WSL rootfs
+        run: |
+          sudo ./result/bin/nixos-wsl-tarball-builder wsl-print3d.wsl
+          sha256sum wsl-print3d.wsl > wsl-print3d.wsl.sha256
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wsl-print3d
+          path: |
+            wsl-print3d.wsl
+            wsl-print3d.wsl.sha256
+
+      - name: Publish the rootfs to a release
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then tag=latest; fi
+          gh release view "$tag" >/dev/null 2>&1 \
+            || gh release create "$tag" --title "$tag" --notes "Built from ${GITHUB_SHA}."
+          gh release upload "$tag" wsl-print3d.wsl wsl-print3d.wsl.sha256 --clobber
