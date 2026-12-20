@@ -2,7 +2,7 @@
 
 An importable NixOS-WSL rootfs with the [viicslen-nix/ai](https://github.com/viicslen-nix/ai) 3D-printing profile: build123d, Loupe, OrcaSlicer MCP and ComfyUI MCP wired into every harness the profile ships (Claude Code, Codex, opencode, pi, Copilot, Antigravity).
 
-CI builds `wsl-print3d.wsl` on every push to `main` and attaches it to the [latest release](https://github.com/viicslen-nix/wsl-print3d/releases/latest), together with `install.cmd` and `install.ps1`.
+CI builds `wsl-print3d.wsl` on every push to `main` and attaches it to the [latest release](https://github.com/viicslen-nix/wsl-print3d/releases/latest), together with `install.cmd` and `install.ps1`. The image is larger than GitHub's 2 GiB asset limit, so it is published as `wsl-print3d.wsl.part00`, `.part01`, … plus `wsl-print3d.wsl.sha256`, which hashes the whole image and each part.
 
 ## Requirements
 
@@ -31,7 +31,7 @@ Or download [`install.cmd`](https://github.com/viicslen-nix/wsl-print3d/releases
 The installer:
 
 1. checks that WSL is available and there is enough free disk space;
-2. downloads the latest `wsl-print3d.wsl` and its SHA-256, and verifies the checksum;
+2. downloads the parts of the latest `wsl-print3d.wsl` (resuming an interrupted download), joins them and verifies the checksums;
 3. imports it as a WSL 2 distro named `NixOS-Print3D` (it asks before replacing an existing one);
 4. if an NVIDIA GPU is detected, offers to install the portable ComfyUI, download the Hunyuan3D 2.1 and SD 1.5 models into it, and skip that prompt with `-NoComfyUI` (use `-ComfyUI` to install without asking, or `-ComfyUIPath` to fill an existing ComfyUI folder);
 5. sets `networkingMode=mirrored` in `%USERPROFILE%\.wslconfig` (a backup is kept as `.wslconfig.bak`) so the distro can reach the Windows-side OrcaSlicer and ComfyUI on `127.0.0.1`;
@@ -42,8 +42,11 @@ Running it again is safe: it re-downloads the latest rootfs and asks before repl
 ### Manual install
 
 ```powershell
-# Download the latest rootfs
-curl.exe -L -o wsl-print3d.wsl https://github.com/viicslen-nix/wsl-print3d/releases/latest/download/wsl-print3d.wsl
+# Download every part listed in wsl-print3d.wsl.sha256, then join them
+$base = "https://github.com/viicslen-nix/wsl-print3d/releases/latest/download"
+curl.exe -L -o wsl-print3d.wsl.part00 "$base/wsl-print3d.wsl.part00"
+curl.exe -L -o wsl-print3d.wsl.part01 "$base/wsl-print3d.wsl.part01"
+cmd /c copy /b wsl-print3d.wsl.part00+wsl-print3d.wsl.part01 wsl-print3d.wsl
 
 # Import as a new distro (older WSL) …
 wsl --import NixOS-Print3D "$env:USERPROFILE\WSL\NixOS-Print3D" wsl-print3d.wsl --version 2

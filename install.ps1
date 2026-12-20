@@ -23,8 +23,8 @@ param(
 $ErrorActionPreference = "Stop"
 
 $Repo = "viicslen-nix/wsl-print3d"
-$RootfsUrl = "https://github.com/$Repo/releases/latest/download/wsl-print3d.wsl"
-$ShaUrl = "$RootfsUrl.sha256"
+$ReleaseUrl = "https://github.com/$Repo/releases/latest/download"
+$ShaUrl = "$ReleaseUrl/wsl-print3d.wsl.sha256"
 
 if (-not $InstallDir) {
     $InstallDir = Join-Path (Join-Path $env:USERPROFILE "WSL") $DistroName
@@ -235,26 +235,67 @@ Write-Step "Downloading the latest rootfs (this can take a few minutes)"
 if (Test-Path $rootfs) {
     Remove-Item $rootfs -Force
 }
-if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
-    & curl.exe -L --fail --retry 3 --progress-bar -o $rootfs $RootfsUrl
-    if ($LASTEXITCODE -ne 0) {
-        Fail "Downloading $RootfsUrl failed."
-    }
-    & curl.exe -L --fail --retry 3 -s -o $shaFile $ShaUrl
-    if ($LASTEXITCODE -ne 0) {
-        Fail "Downloading $ShaUrl failed."
-    }
-} else {
-    Invoke-WebRequest -Uri $RootfsUrl -OutFile $rootfs -UseBasicParsing
+try {
     Invoke-WebRequest -Uri $ShaUrl -OutFile $shaFile -UseBasicParsing
+} catch {
+    Fail "Downloading $ShaUrl failed."
+}
+
+# The first line hashes the whole image; the rest hash the parts it is split into.
+$hashes = [ordered]@{}
+foreach ($line in Get-Content $shaFile) {
+    $fields = $line.Trim() -split "\s+\*?", 2
+    if ($fields.Count -eq 2) {
+        $hashes[$fields[1]] = $fields[0].ToLowerInvariant()
+    }
+}
+$expected = $hashes["wsl-print3d.wsl"]
+$parts = @($hashes.Keys | Where-Object { $_ -match '^wsl-print3d\.wsl\.part\d+$' })
+if (-not $expected -or $parts.Count -eq 0) {
+    Fail "The release checksum file is malformed. Try again later."
+}
+
+try {
+    foreach ($name in $parts) {
+        $path = Join-Path $workDir $name
+        # Keep a part left by an interrupted run only if it matches this release.
+        if ((Test-Path $path) -and (Get-FileHash -Path $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hashes[$name]) {
+            Remove-Item $path -Force
+        }
+        Download-File "$ReleaseUrl/$name" $path
+        if ((Get-FileHash -Path $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hashes[$name]) {
+            Remove-Item $path -Force
+            throw "SHA-256 mismatch on ${name}: the download is corrupted. Run the installer again."
+        }
+    }
+} catch {
+    Fail $_.Exception.Message
 }
 
 Write-Step "Verifying the download"
-$expected = ((Get-Content $shaFile -Raw) -replace "^\s+", "") -split "\s+" | Select-Object -First 1
+$out = [System.IO.File]::Create($rootfs)
+try {
+    foreach ($name in $parts) {
+        $in = [System.IO.File]::OpenRead((Join-Path $workDir $name))
+        try {
+            $in.CopyTo($out)
+        } finally {
+            $in.Dispose()
+        }
+    }
+} finally {
+    $out.Dispose()
+}
 $actual = (Get-FileHash -Path $rootfs -Algorithm SHA256).Hash
-if (-not $expected -or $actual.ToLowerInvariant() -ne $expected.ToLowerInvariant()) {
+if ($actual.ToLowerInvariant() -ne $expected) {
     Remove-Item $rootfs -Force -ErrorAction SilentlyContinue
+    foreach ($name in $parts) {
+        Remove-Item (Join-Path $workDir $name) -Force -ErrorAction SilentlyContinue
+    }
     Fail "SHA-256 mismatch: the download is corrupted. Run the installer again."
+}
+foreach ($name in $parts) {
+    Remove-Item (Join-Path $workDir $name) -Force -ErrorAction SilentlyContinue
 }
 Write-Host "Checksum OK."
 
