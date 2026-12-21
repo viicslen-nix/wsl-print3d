@@ -176,8 +176,9 @@ and the [Conventional Commits](https://www.conventionalcommits.org/) on
 `BREAKING CHANGE:` the major. release-please keeps a release PR open that
 updates [`CHANGELOG.md`](CHANGELOG.md). Merging it tags `vX.Y.Z`; CI builds
 that commit, uploads the image to the draft release, and only then publishes
-it, so the installer's latest release always has an image. Every other push
-and PR still builds the image as a workflow artifact.
+it, so the installer's latest release always has an image. Pushes and PRs
+that touch the Nix code only check that the system builds; run the **build**
+workflow by hand to get an image as a workflow artifact.
 
 ## Layout
 

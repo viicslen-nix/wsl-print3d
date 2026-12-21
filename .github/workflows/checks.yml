@@ -3,7 +3,13 @@ name: Checks
 on:
   push:
     branches: [main]
+    paths-ignore: &docs-only
+      - '**.md'
+      - install.cmd
+      - install.ps1
+      - .release-please-manifest.json
   pull_request:
+    paths-ignore: *docs-only
   workflow_dispatch:
 
 # Cancel superseded runs on the same ref.

@@ -1,23 +1,25 @@
 name: 'Setup Nix Build Environment'
-description: 'Sets up Nix with flakes and Cachix, and restores the cached flake inputs'
+description: 'Sets up Nix with flakes and Cachix, and caches the flake inputs and optionally the Nix store'
 inputs:
   free-disk-space:
-    description: "'true' to delete preinstalled toolchains first; full rootfs builds need the room"
+    description: "'true' to delete preinstalled toolchains first; building the system needs the room"
     required: false
     default: 'false'
-outputs:
-  input-cache-key:
-    description: 'Exact key for the flake input cache; pass it to actions/cache/save'
-    value: ${{ steps.inputs.outputs.cache-primary-key }}
-  input-cache-hit:
-    description: "'true' when the input cache matched exactly, so there is nothing new to save"
-    value: ${{ steps.inputs.outputs.cache-hit }}
+  nix-store-cache:
+    description: "'true' to restore the Nix store from earlier runs, and save it on main (needs actions: write)"
+    required: false
+    default: 'false'
 runs:
   using: 'composite'
   steps:
+    # Removing apt packages and docker images is the slow part (minutes) and
+    # the toolchain directories alone free enough room.
     - name: Free Disk Space (Ubuntu)
       if: inputs.free-disk-space == 'true'
       uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6 # v2.0.0
+      with:
+        large-packages: 'false'
+        docker-images: 'false'
 
     - name: Install Nix
       uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
@@ -33,12 +35,27 @@ runs:
       with:
         name: nix-community
 
-    - name: Restore flake inputs
-      id: inputs
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - name: Cache flake inputs
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ~/.cache/nix
           !~/.cache/nix/eval-cache-*
         key: nix-inputs-${{ runner.os }}-${{ hashFiles('flake.lock') }}
         restore-keys: nix-inputs-${{ runner.os }}-
+
+    # Only main saves: a PR's 2+ GB store cache would evict main's under the
+    # 10 GB repo limit, and PRs can restore main's anyway.
+    - name: Cache Nix store
+      if: inputs.nix-store-cache == 'true'
+      uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+      with:
+        primary-key: nix-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
+        restore-prefixes-first-match: nix-${{ runner.os }}-
+        save: ${{ github.ref == 'refs/heads/main' }}
+        gc-max-store-size-linux: 8G
+        purge: true
+        purge-prefixes: nix-${{ runner.os }}-
+        purge-created: 0
+        purge-last-accessed: P1D
+        purge-primary-key: never

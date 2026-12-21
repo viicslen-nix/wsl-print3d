@@ -3,90 +3,53 @@ name: build
 on:
   push:
     branches: [main]
+    paths: &build-paths
+      - '**.nix'
+      - flake.lock
+      - .github/workflows/build.yml
+      - .github/actions/**
   pull_request:
+    paths: *build-paths
   workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  release-please:
-    if: github.event_name == 'push'
+  # Proves the system builds; release.yml makes the image. A manual run also
+  # makes the image and uploads it as an artifact, to try it without a release.
+  system:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      pull-requests: write
-    outputs:
-      release_created: ${{ steps.release.outputs.release_created }}
-      tag_name: ${{ steps.release.outputs.tag_name }}
-    steps:
-      - id: release
-        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
-
-  rootfs:
-    needs: release-please
-    # Build even when release-please is skipped (PRs, manual runs) or fails.
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
+      contents: read
       actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Nix Build Environment
-        id: setup
         uses: ./.github/actions/setup-nix-build
         with:
           free-disk-space: 'true'
+          nix-store-cache: 'true'
 
-      # Restores the Nix store including the rootfs closure built by earlier
-      # runs, then uploads whatever this run added once the job ends.
-      - name: Restore and save Nix store
-        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
-        with:
-          primary-key: nix-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-
-          gc-max-store-size-linux: 8G
-          purge: true
-          purge-prefixes: nix-${{ runner.os }}-
-          purge-created: 0
-          purge-last-accessed: P1D
-          purge-primary-key: never
+      - name: Build the system
+        run: nix build --no-link .#nixosConfigurations.wsl-print3d.config.system.build.toplevel
 
-      - name: Build the tarball builder
-        run: nix build .#nixosConfigurations.wsl-print3d.config.system.build.tarballBuilder -o result
-
-      - name: Build the WSL rootfs
+      - name: Build the WSL image
+        if: github.event_name == 'workflow_dispatch'
         run: |
+          nix build .#nixosConfigurations.wsl-print3d.config.system.build.tarballBuilder -o result
           sudo ./result/bin/nixos-wsl-tarball-builder wsl-print3d.wsl
-          # Release assets must stay under 2 GiB; the whole-file hash must stay the first line.
-          split -b 1900M -d -a 2 wsl-print3d.wsl wsl-print3d.wsl.part
-          sha256sum wsl-print3d.wsl wsl-print3d.wsl.part* > wsl-print3d.wsl.sha256
+          sha256sum wsl-print3d.wsl > wsl-print3d.wsl.sha256
 
-      - name: Save flake inputs
-        if: always() && steps.setup.outputs.input-cache-hit != 'true' && steps.setup.outputs.input-cache-key != ''
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cache/nix
-            !~/.cache/nix/eval-cache-*
-          key: ${{ steps.setup.outputs.input-cache-key }}
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wsl-print3d
           path: |
             wsl-print3d.wsl
             wsl-print3d.wsl.sha256
-
-      # release-please creates the release as a draft, so the installer's
-      # releases/latest never points at a release without its image.
-      - name: Publish the release
-        if: needs.release-please.outputs.release_created == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release-please.outputs.tag_name }}
-        run: |
-          gh release upload "$TAG" wsl-print3d.wsl.part* wsl-print3d.wsl.sha256 install.cmd install.ps1 --clobber
-          gh release edit "$TAG" --draft=false --latest
