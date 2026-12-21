@@ -100,7 +100,7 @@ VRAM: Hunyuan3D 2.0 shape generation and 2mini need about 5–6 GB; Hunyuan3D 2.
 
 ## Releases
 
-Versions come from [release-please](https://github.com/googleapis/release-please) and the [Conventional Commits](https://www.conventionalcommits.org/) on `main`: `fix:` bumps the patch, `feat:` the minor version, and a `!` or `BREAKING CHANGE:` the major. release-please keeps a release PR open that updates `CHANGELOG.md` and `version.txt`; merging it tags `vX.Y.Z`, CI builds that commit, uploads the image to the release and only then publishes it, so the installer's "latest" always has an image. Every other push and PR still builds the image as a workflow artifact.
+Versions come from [release-please](https://github.com/googleapis/release-please) and the [Conventional Commits](https://www.conventionalcommits.org/) on `main`: `fix:` bumps the patch, `feat:` the minor version, and a `!` or `BREAKING CHANGE:` the major. release-please keeps a release PR open that updates `CHANGELOG.md`; merging it tags `vX.Y.Z`, CI builds that commit, uploads the image to the release and only then publishes it, so the installer's "latest" always has an image. Every other push and PR still builds the image as a workflow artifact.
 
 ## Layout
 
