@@ -3,7 +3,7 @@
   "packages": {
     ".": {
       "release-type": "simple",
-      "package-name": "wsl-print3d",
+      "include-component-in-tag": false,
       "draft": true,
       "force-tag-creation": true
     }
