@@ -3,17 +3,34 @@ name: build
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
 
 jobs:
-  rootfs:
+  release-please:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+
+  rootfs:
+    needs: release-please
+    # release-please is skipped on PRs and manual runs; build anyway.
+    if: ${{ !cancelled() && needs.release-please.result != 'failure' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -63,13 +80,13 @@ jobs:
             wsl-print3d.wsl
             wsl-print3d.wsl.sha256
 
-      - name: Publish the rootfs to a release
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/v')
+      # release-please creates the release as a draft, so the installer's
+      # releases/latest never points at a release without its image.
+      - name: Publish the release
+        if: needs.release-please.outputs.release_created == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
         run: |
-          tag="$GITHUB_REF_NAME"
-          if [ "$GITHUB_REF_TYPE" != "tag" ]; then tag=latest; fi
-          gh release view "$tag" >/dev/null 2>&1 \
-            || gh release create "$tag" --title "$tag" --notes "Built from ${GITHUB_SHA}."
-          gh release upload "$tag" wsl-print3d.wsl.part* wsl-print3d.wsl.sha256 install.cmd install.ps1 --clobber
+          gh release upload "$TAG" wsl-print3d.wsl.part* wsl-print3d.wsl.sha256 install.cmd install.ps1 --clobber
+          gh release edit "$TAG" --draft=false --latest

@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | [**Checks**](checks.yml) | push to `main`, PRs, manual | Format, lint and evaluate the WSL system — the primary gate |
 | [**Secret scan**](gitleaks.yml) | push to `main`, PRs, manual | gitleaks over the working tree |
-| [**build**](build.yml) | push to `main`, tags, PRs, manual | Builds `wsl-print3d.wsl` and publishes it, split into parts under GitHub's 2 GiB asset limit, to the `latest` (or tag) release |
+| [**build**](build.yml) | push to `main`, PRs, manual | Runs release-please, builds `wsl-print3d.wsl`, and when a release PR merges uploads it, split into parts under GitHub's 2 GiB asset limit, to the new `vX.Y.Z` draft release and publishes it |
 
 ## Checks
 

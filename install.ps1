@@ -4,7 +4,7 @@
     Downloads and imports the wsl-print3d NixOS-WSL distribution.
 
 .DESCRIPTION
-    Downloads the latest wsl-print3d.wsl release, verifies its SHA-256, imports it
+    Downloads the latest (or -Version) wsl-print3d.wsl release, verifies its SHA-256, imports it
     as a WSL 2 distribution (default name: NixOS-Print3D), enables WSL mirrored
     networking (needed for the Windows-side OrcaSlicer and ComfyUI MCP servers),
     optionally installs ComfyUI and its Hunyuan3D/SD models on Windows, and
@@ -15,6 +15,7 @@ param(
     [string]$DistroName = "NixOS-Print3D",
     [string]$InstallDir = "",
     [string]$ComfyUIPath = "",
+    [string]$Version = "",
     [switch]$ComfyUI,
     [switch]$NoComfyUI,
     [switch]$NoLaunch
@@ -23,7 +24,11 @@ param(
 $ErrorActionPreference = "Stop"
 
 $Repo = "viicslen-nix/wsl-print3d"
-$ReleaseUrl = "https://github.com/$Repo/releases/latest/download"
+$ReleaseUrl = if ($Version) {
+    "https://github.com/$Repo/releases/download/v$($Version.TrimStart('v'))"
+} else {
+    "https://github.com/$Repo/releases/latest/download"
+}
 $ShaUrl = "$ReleaseUrl/wsl-print3d.wsl.sha256"
 
 if (-not $InstallDir) {

@@ -2,7 +2,7 @@
 
 An importable NixOS-WSL rootfs with the [viicslen-nix/ai](https://github.com/viicslen-nix/ai) 3D-printing profile: build123d, Loupe, OrcaSlicer MCP and ComfyUI MCP wired into every harness the profile ships (Claude Code, Codex, opencode, pi, Copilot, Antigravity).
 
-CI builds `wsl-print3d.wsl` on every push to `main` and attaches it to the [latest release](https://github.com/viicslen-nix/wsl-print3d/releases/latest), together with `install.cmd` and `install.ps1`. The image is larger than GitHub's 2 GiB asset limit, so it is published as `wsl-print3d.wsl.part00`, `.part01`, … plus `wsl-print3d.wsl.sha256`, which hashes the whole image and each part.
+Each [release](https://github.com/viicslen-nix/wsl-print3d/releases) (`vX.Y.Z`) carries `wsl-print3d.wsl`, `install.cmd` and `install.ps1`; see [Releases](#releases). The image is larger than GitHub's 2 GiB asset limit, so it is published as `wsl-print3d.wsl.part00`, `.part01`, … plus `wsl-print3d.wsl.sha256`, which hashes the whole image and each part.
 
 ## Requirements
 
@@ -37,7 +37,7 @@ The installer:
 5. sets `networkingMode=mirrored` in `%USERPROFILE%\.wslconfig` (a backup is kept as `.wslconfig.bak`) so the distro can reach the Windows-side OrcaSlicer and ComfyUI on `127.0.0.1`;
 6. offers to start it: `wsl -d NixOS-Print3D`.
 
-Running it again is safe: it re-downloads the latest rootfs and asks before replacing the distro. Pass `-DistroName`, `-InstallDir`, `-ComfyUIPath`, `-ComfyUI`, `-NoComfyUI` or `-NoLaunch` when running `install.ps1` directly.
+Running it again is safe: it re-downloads the latest rootfs and asks before replacing the distro. Pass `-Version 0.2.0` to install a specific release, or `-DistroName`, `-InstallDir`, `-ComfyUIPath`, `-ComfyUI`, `-NoComfyUI` or `-NoLaunch`; both `install.cmd` and `install.ps1` accept them.
 
 ### Manual install
 
@@ -98,6 +98,10 @@ The installer downloads both into the Windows ComfyUI automatically when you acc
 
 VRAM: Hunyuan3D 2.0 shape generation and 2mini need about 5–6 GB; Hunyuan3D 2.1 needs about 10 GB. Tencent's Hunyuan3D licence does not cover the EU, UK or South Korea.
 
+## Releases
+
+Versions come from [release-please](https://github.com/googleapis/release-please) and the [Conventional Commits](https://www.conventionalcommits.org/) on `main`: `fix:` bumps the patch, `feat:` the minor version, and a `!` or `BREAKING CHANGE:` the major. release-please keeps a release PR open that updates `CHANGELOG.md` and `version.txt`; merging it tags `vX.Y.Z`, CI builds that commit, uploads the image to the release and only then publishes it, so the installer's "latest" always has an image. Every other push and PR still builds the image as a workflow artifact.
+
 ## Layout
 
 | File | What |
@@ -108,4 +112,5 @@ VRAM: Hunyuan3D 2.0 shape generation and 2mini need about 5–6 GB; Hunyuan3D 2.
 | `dev.nix`, `treefmt.nix` | Formatting, pre-commit hooks, flake checks and the dev shell |
 | `Justfile` | `just lint` and `just fmt` |
 | `install.cmd`, `install.ps1` | Windows installer for non-technical users |
-| `.github/workflows/` | CI: checks, secret scan, and the rootfs build/publish |
+| `.github/workflows/` | CI: checks, secret scan, and the rootfs build/release |
+| `release-please-config.json`, `.release-please-manifest.json` | Release versioning |
