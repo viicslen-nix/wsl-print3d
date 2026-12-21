@@ -1,23 +1,28 @@
-# wsl-print3d
+<div align="center">
 
-An importable NixOS-WSL rootfs with the [viicslen-nix/ai](https://github.com/viicslen-nix/ai) 3D-printing profile: build123d, Loupe, OrcaSlicer MCP and ComfyUI MCP wired into every harness the profile ships (Claude Code, Codex, opencode, pi, Copilot, Antigravity).
+# 🖨️ wsl-print3d
 
-Each [release](https://github.com/viicslen-nix/wsl-print3d/releases) (`vX.Y.Z`) carries `wsl-print3d.wsl`, `install.cmd` and `install.ps1`; see [Releases](#releases). The image is larger than GitHub's 2 GiB asset limit, so it is published as `wsl-print3d.wsl.part00`, `.part01`, … plus `wsl-print3d.wsl.sha256`, which hashes the whole image and each part.
+**An AI 3D-printing workstation for Windows, in one WSL distro.**
 
-## Requirements
+[![Release](https://img.shields.io/github/v/release/viicslen-nix/wsl-print3d?style=flat-square&label=release)](https://github.com/viicslen-nix/wsl-print3d/releases/latest)
+[![NixOS-WSL](https://img.shields.io/badge/NixOS--WSL-unstable-5277C3?style=flat-square&logo=nixos&logoColor=white)](https://github.com/nix-community/NixOS-WSL)
+[![Windows](https://img.shields.io/badge/Windows_11-WSL_2-0078D4?style=flat-square)](https://learn.microsoft.com/windows/wsl/)
+[![Build](https://img.shields.io/github/actions/workflow/status/viicslen-nix/wsl-print3d/build.yml?style=flat-square&label=build)](https://github.com/viicslen-nix/wsl-print3d/actions/workflows/build.yml)
+[![Checks](https://img.shields.io/github/actions/workflow/status/viicslen-nix/wsl-print3d/checks.yml?style=flat-square&label=checks)](https://github.com/viicslen-nix/wsl-print3d/actions/workflows/checks.yml)
 
-- **Windows 11 (22H2 or newer)** with **WSL 2** enabled — or Windows 10 (2004 or newer), where the image still works but WSL's mirrored networking (needed to reach the Windows-side OrcaSlicer/ComfyUI on `127.0.0.1`) is unavailable. Check with `wsl --version` in PowerShell; if WSL is missing, run `wsl --install --no-distribution` in an Administrator PowerShell, reboot, then run the installer.
-- **Hardware virtualization** enabled in the BIOS/UEFI (usually on by default).
-- **About 15 GB free disk space** for the download and the imported distro. Letting the installer set up ComfyUI and its models adds about 15 GB (see below).
-- **Internet access** to download the rootfs from GitHub Releases. The first `nixos-rebuild` inside the distro also downloads packages from the Nix binary caches.
-- **Your own AI provider accounts/API keys.** The image installs the harnesses and MCP servers; it contains no credentials. Sign in (or set your API keys) inside the distro on first use.
-- Optional, only if you want the Windows-side integrations:
-  - **OrcaSlicer 2.5** with its MCP plugin / Remote API enabled, for slicer control.
-  - **ComfyUI** with an NVIDIA GPU, for organic 3D shapes (Hunyuan3D). The installer can install ComfyUI and download its models for you; the NixOS image itself does not run ComfyUI.
+</div>
 
-No Nix, Linux or WSL experience is needed to install it.
+An importable NixOS-WSL image with the
+[viicslen-nix/ai](https://github.com/viicslen-nix/ai) 3D-printing profile:
+**build123d**, **Loupe**, **OrcaSlicer** and **ComfyUI** MCP servers wired
+into every harness the profile ships — Claude Code, Codex, opencode, pi,
+Copilot and Antigravity.
 
-## Install (one-click)
+> [!NOTE]
+> No Nix, Linux or WSL experience is needed. Run the installer, sign in to
+> your AI provider, and ask for a part.
+
+## Install
 
 In Windows PowerShell:
 
@@ -26,20 +31,39 @@ curl.exe -L -o install.cmd https://github.com/viicslen-nix/wsl-print3d/releases/
 .\install.cmd
 ```
 
-Or download [`install.cmd`](https://github.com/viicslen-nix/wsl-print3d/releases/latest/download/install.cmd) and double-click it.
-
-The installer:
+Or download [`install.cmd`](https://github.com/viicslen-nix/wsl-print3d/releases/latest/download/install.cmd)
+and double-click it. The installer:
 
 1. checks that WSL is available and there is enough free disk space;
-2. downloads the parts of the latest `wsl-print3d.wsl` (resuming an interrupted download), joins them and verifies the checksums;
-3. imports it as a WSL 2 distro named `NixOS-Print3D` (it asks before replacing an existing one);
-4. if an NVIDIA GPU is detected, offers to install the portable ComfyUI, download the Hunyuan3D 2.1 and SD 1.5 models into it, and skip that prompt with `-NoComfyUI` (use `-ComfyUI` to install without asking, or `-ComfyUIPath` to fill an existing ComfyUI folder);
-5. sets `networkingMode=mirrored` in `%USERPROFILE%\.wslconfig` (a backup is kept as `.wslconfig.bak`) so the distro can reach the Windows-side OrcaSlicer and ComfyUI on `127.0.0.1`;
+2. downloads the latest image (resuming an interrupted download) and verifies
+   its checksums;
+3. imports it as a WSL 2 distro named `NixOS-Print3D`, asking before it
+   replaces an existing one;
+4. if an NVIDIA GPU is found, offers to install the portable ComfyUI and its
+   models (see [Models](#models));
+5. sets `networkingMode=mirrored` in `%USERPROFILE%\.wslconfig`, keeping a
+   `.wslconfig.bak`, so the distro reaches the Windows apps on `127.0.0.1`;
 6. offers to start it: `wsl -d NixOS-Print3D`.
 
-Running it again is safe: it re-downloads the latest rootfs and asks before replacing the distro. Pass `-Version 0.2.0` to install a specific release, or `-DistroName`, `-InstallDir`, `-ComfyUIPath`, `-ComfyUI`, `-NoComfyUI` or `-NoLaunch`; both `install.cmd` and `install.ps1` accept them.
+Running it again is safe: it fetches the latest image and asks before
+replacing the distro.
 
-### Manual install
+| Option | Does |
+| --- | --- |
+| `-Version 0.2.0` | Install a specific [release](https://github.com/viicslen-nix/wsl-print3d/releases) instead of the latest |
+| `-DistroName`, `-InstallDir` | Name and location of the distro |
+| `-ComfyUI` / `-NoComfyUI` | Set up ComfyUI without asking, or skip it |
+| `-ComfyUIPath <dir>` | Download the models into an existing ComfyUI |
+| `-NoLaunch` | Don't offer to start the distro at the end |
+
+Both `install.cmd` and `install.ps1` accept them.
+
+<details>
+<summary><b>Manual install</b></summary>
+
+The image is larger than GitHub's 2 GiB asset limit, so each release carries
+it as `wsl-print3d.wsl.part00`, `.part01`, … plus `wsl-print3d.wsl.sha256`,
+which hashes the whole image and each part.
 
 ```powershell
 # Download every part listed in wsl-print3d.wsl.sha256, then join them
@@ -55,15 +79,48 @@ wsl --import NixOS-Print3D "$env:USERPROFILE\WSL\NixOS-Print3D" wsl-print3d.wsl 
 wsl --install --from-file wsl-print3d.wsl --name NixOS-Print3D
 ```
 
-Then start it with `wsl -d NixOS-Print3D`. You land as the `nixos` user, which has passwordless sudo (nixos-wsl's default). Run `passwd` if you want a password. The repo this image was built from is copied to `/etc/nixos`:
+</details>
+
+### First start
+
+`wsl -d NixOS-Print3D` lands you as `nixos`, with passwordless sudo
+(NixOS-WSL's default); run `passwd` to set one. The repo the image was built
+from is copied to `/etc/nixos`, so you can change and rebuild it in place:
 
 ```bash
 sudo nixos-rebuild switch --flake /etc/nixos#wsl-print3d
 ```
 
-## Harnesses and MCP servers
+## Requirements
 
-Everything runs inside the distro. The MCP servers reach the two Windows-side apps through WSL's mirrored networking, so `127.0.0.1` is shared between Windows and WSL:
+| | |
+| --- | --- |
+| **Windows** | Windows 11 22H2+ with WSL 2. Windows 10 2004+ works, but lacks the mirrored networking that reaches the Windows apps |
+| **Virtualization** | Enabled in the BIOS/UEFI (usually on by default) |
+| **Disk** | About 15 GB for the image and the distro, plus about 15 GB for ComfyUI and its models |
+| **Internet** | To download the image; the first `nixos-rebuild` also pulls from the Nix binary caches |
+| **AI accounts** | Your own provider sign-in or API keys. The image ships no credentials |
+| **Optional** | OrcaSlicer 2.5 for slicing; ComfyUI and an NVIDIA GPU for organic shapes |
+
+> [!TIP]
+> Missing WSL? Run `wsl --install --no-distribution` in an Administrator
+> PowerShell, reboot, then run the installer. `wsl --version` shows what you
+> have.
+
+## How it fits together
+
+Everything AI runs inside the distro. The two apps with a GUI stay on
+Windows, and the MCP servers reach them over `127.0.0.1`, which WSL's mirrored
+networking shares between the two.
+
+| Tool | Runs on | Used for |
+| --- | --- | --- |
+| **build123d** + **Loupe** | WSL | Functional CAD parts, and printability checks (walls, overhangs) |
+| **OrcaSlicer** | Windows | Slicing, driven through its MCP build or plugin (Preferences → Remote API, or the plugin's Activate) |
+| **ComfyUI** | Windows, optional | Organic meshes with Hunyuan3D, on `127.0.0.1:8188` |
+
+The installer turns mirrored networking on; by hand it is this, applied with
+`wsl --shutdown`:
 
 ```ini
 # %USERPROFILE%\.wslconfig
@@ -71,12 +128,16 @@ Everything runs inside the distro. The MCP servers reach the two Windows-side ap
 networkingMode=mirrored
 ```
 
-Apply it with `wsl --shutdown`. The installer does this for you.
+<details>
+<summary><b>ComfyUI elsewhere, or OrcaSlicer not found</b></summary>
 
-- **OrcaSlicer** stays on Windows. Install OrcaSlicer 2.5 with the OrcaSlicer MCP build or the MCP plugin, and turn the connection on (Preferences → Remote API, or the plugin's Activate).
-- **ComfyUI** is optional and stays on Windows. The installer can download the portable NVIDIA build to `%USERPROFILE%\ComfyUI_windows_portable` and fetch the models into `ComfyUI\models\checkpoints`; start it with `run_nvidia_gpu.bat` there. It listens on `127.0.0.1:8188` by default; if yours is elsewhere, change `modules.programs.ai.integrations.print3d.organic.comfyUrl` in [home.nix](./home.nix).
+A ComfyUI on another address goes in
+`modules.programs.ai.integrations.print3d.organic.comfyUrl` in
+[`home.nix`](./home.nix).
 
-If the `orcaslicer` MCP backend cannot discover the Windows OrcaSlicer (it looks in the local config directory unless told otherwise), pass its own connection details through the gateway backend env in [home.nix](./home.nix):
+If the `orcaslicer` MCP backend cannot discover the Windows OrcaSlicer (it
+looks in the local config directory unless told otherwise), give it the
+connection through the gateway backend env in [`home.nix`](./home.nix):
 
 ```nix
 modules.programs.ai.integrations.gateway.settings.backends.orcaslicer.env = {
@@ -85,32 +146,48 @@ modules.programs.ai.integrations.gateway.settings.backends.orcaslicer.env = {
 };
 ```
 
-## Models (only for organic 3D shapes)
+</details>
 
-Nothing in this image or in CI downloads models: the rootfs ships the harnesses and MCP servers, and ComfyUI on Windows uses its own `models` folder. Functional parts made with build123d/Loupe and slicing through OrcaSlicer work without any of this.
+## Models
 
-Organic mesh generation (the `comfyui` MCP tools, Hunyuan3D) needs two kinds of model in your Windows ComfyUI:
+Only organic shapes need models. Functional parts with build123d and Loupe,
+and slicing with OrcaSlicer, work without any. Nothing inside the image
+downloads them: they live in your Windows ComfyUI.
 
-1. **A Hunyuan3D shape checkpoint** in `ComfyUI/models/checkpoints/`: [`hunyuan_3d_v2.1.safetensors`](https://huggingface.co/Comfy-Org/Hunyuan-3D-2.1/blob/main/hunyuan_3d_v2.1.safetensors) (about 7.4 GB).
-2. **A text-to-image checkpoint** (Stable Diffusion 1.5) in `ComfyUI/models/checkpoints/`, used when the agent generates a reference image before making it 3D: [`v1-5-pruned-emaonly-fp16.safetensors`](https://huggingface.co/Comfy-Org/stable-diffusion-v1-5-archive/blob/main/v1-5-pruned-emaonly-fp16.safetensors) (about 2.1 GB).
+| Model | Goes in | Size |
+| --- | --- | --- |
+| [`hunyuan_3d_v2.1.safetensors`](https://huggingface.co/Comfy-Org/Hunyuan-3D-2.1/blob/main/hunyuan_3d_v2.1.safetensors) — Hunyuan3D shape | `ComfyUI/models/checkpoints/` | ~7.4 GB |
+| [`v1-5-pruned-emaonly-fp16.safetensors`](https://huggingface.co/Comfy-Org/stable-diffusion-v1-5-archive/blob/main/v1-5-pruned-emaonly-fp16.safetensors) — SD 1.5, for the reference image | `ComfyUI/models/checkpoints/` | ~2.1 GB |
 
-The installer downloads both into the Windows ComfyUI automatically when you accept its ComfyUI prompt (or pass `-ComfyUI`). If you install ComfyUI yourself, you can instead use **Workflow Templates → HY 3D 2.1** and accept its model download prompt, use ComfyUI Manager, or run the installer with `-ComfyUIPath <your ComfyUI folder>` to fetch the models there. Nothing is downloaded inside the NixOS image.
+The installer downloads both when you accept its ComfyUI prompt (or pass
+`-ComfyUI`); `-ComfyUIPath <dir>` fills a ComfyUI you installed yourself. In
+ComfyUI itself, **Workflow Templates → HY 3D 2.1** or ComfyUI Manager offer
+the same download.
 
-VRAM: Hunyuan3D 2.0 shape generation and 2mini need about 5–6 GB; Hunyuan3D 2.1 needs about 10 GB. Tencent's Hunyuan3D licence does not cover the EU, UK or South Korea.
+> [!IMPORTANT]
+> Hunyuan3D 2.0 and 2mini need about 5–6 GB of VRAM, 2.1 about 10 GB.
+> Tencent's licence does not cover the EU, the UK or South Korea.
 
 ## Releases
 
-Versions come from [release-please](https://github.com/googleapis/release-please) and the [Conventional Commits](https://www.conventionalcommits.org/) on `main`: `fix:` bumps the patch, `feat:` the minor version, and a `!` or `BREAKING CHANGE:` the major. release-please keeps a release PR open that updates `CHANGELOG.md`; merging it tags `vX.Y.Z`, CI builds that commit, uploads the image to the release and only then publishes it, so the installer's "latest" always has an image. Every other push and PR still builds the image as a workflow artifact.
+Versions come from [release-please](https://github.com/googleapis/release-please)
+and the [Conventional Commits](https://www.conventionalcommits.org/) on
+`main`: `fix:` bumps the patch, `feat:` the minor, and `!` or
+`BREAKING CHANGE:` the major. release-please keeps a release PR open that
+updates [`CHANGELOG.md`](CHANGELOG.md). Merging it tags `vX.Y.Z`; CI builds
+that commit, uploads the image to the draft release, and only then publishes
+it, so the installer's latest release always has an image. Every other push
+and PR still builds the image as a workflow artifact.
 
 ## Layout
 
 | File | What |
 | --- | --- |
 | `flake.nix` | Inputs (`nixpkgs`, `flake-parts`, `treefmt-nix`, `git-hooks`, `NixOS-WSL`, `omniflake`, `ai`) and the `wsl-print3d` configuration |
-| `wsl.nix` | WSL host: default user `nixos`, home-manager wiring, config embedded at `/etc/nixos` |
-| `home.nix` | The AI profile: print3d integration with every harness enabled |
+| `wsl.nix` | The WSL host: default user `nixos`, Home Manager wiring, config embedded at `/etc/nixos` |
+| `home.nix` | The AI profile: the print3d integration with every harness enabled |
 | `dev.nix`, `treefmt.nix` | Formatting, pre-commit hooks, flake checks and the dev shell |
 | `Justfile` | `just lint` and `just fmt` |
-| `install.cmd`, `install.ps1` | Windows installer for non-technical users |
-| `.github/workflows/` | CI: checks, secret scan, and the rootfs build/release |
+| `install.cmd`, `install.ps1` | The Windows installer |
+| `.github/workflows/` | CI: checks, secret scan, and the image build and release |
 | `release-please-config.json`, `.release-please-manifest.json` | Release versioning |
