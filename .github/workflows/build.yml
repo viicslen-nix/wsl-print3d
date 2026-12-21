@@ -25,8 +25,8 @@ jobs:
 
   rootfs:
     needs: release-please
-    # release-please is skipped on PRs and manual runs; build anyway.
-    if: ${{ !cancelled() && needs.release-please.result != 'failure' }}
+    # Build even when release-please is skipped (PRs, manual runs) or fails.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
